@@ -9,3 +9,6 @@ desktop.ini
 
 # AI helper instructions: kept on this computer, not published (game repos hold only the game).
 /AGENTS.md
+
+# Development material, kept on this computer (art sources and the tools that build the sprites).
+/art/
