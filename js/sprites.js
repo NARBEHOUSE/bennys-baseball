@@ -450,6 +450,44 @@ function bb2EnsureAnims(scene, sheetKey, texKey) {
     });
 }
 
+// Flight and contact shadows follow the actual shoe projection in each baked
+// frame. This is render-only and uses the existing animation clock. A held
+// frame, interrupted delivery or paused jog holds the lighting too.
+function bb2FootLighting(scene, spr, texFor, hc) {
+    const shade = scene.add.container(0, 0);
+    const diffuse = scene.add.ellipse(1.5, 0, 26, 8, 0x0b1423, hc ? .3 : .22);
+    const feet = [0, 1].map(() => scene.add.ellipse(0, 0, 7, 3, 0x07121c, .5));
+    shade.add([diffuse, ...feet]);
+    const byTexture = new Map(Object.entries(texFor).map(([key,value]) => [value,key]));
+    function paint() {
+        const sheet = byTexture.get(spr.texture.key);
+        const footprint = typeof BASEBALL_FOOTPRINTS !== 'undefined' &&
+            BASEBALL_FOOTPRINTS[sheet]?.[Number(spr.frame.name)];
+        if (!footprint) {
+            feet.forEach(foot => foot.setVisible(false));
+            return;
+        }
+        const scale = BB2_DISPLAY / BB2_CELL;
+        for (let i=0; i<2; i++) {
+            const at=i*3;
+            const x=(footprint[at]-BB2_CELL/2)*scale*(spr.flipX ? -1 : 1);
+            const y=BB2_FOOT_OFFSET+(footprint[at+1]-BB2_CELL/2)*scale;
+            const weight=footprint[at+2];
+            feet[i].setVisible(true).setPosition(x+.35,y-.3)
+                .setScale(.75+.25*weight).setAlpha(.36*weight+.06);
+        }
+        const a=feet[0], b=feet[1];
+        const distance = Math.hypot(b.x-a.x,b.y-a.y);
+        diffuse.setPosition(1.5+(a.x+b.x)*.5,(a.y+b.y)*.5)
+            .setScale(Math.min(1.45,.70+distance/40),.93)
+            .setRotation(Math.atan2(b.y-a.y,b.x-a.x));
+    }
+    spr.on('animationupdate',paint);
+    spr.on('animationstart',paint);
+    paint();
+    return {shade,paint};
+}
+
 // ─── The player container ───────────────────────────────────────────────────
 // Returns null when the sheets are missing or the position has no sprite yet,
 // which is the signal for makePlayer() to fall back to the original circle.
@@ -468,14 +506,14 @@ function bb2MakePlayer(scene, colorObj, label, posKey) {
     }
 
     const c = scene.add.container(0, 0);
-    const shadow = scene.add.ellipse(1, 2, 24, 9, 0x000000, 0.45);
     const spr = scene.add.sprite(0, BB2_FOOT_OFFSET, texFor[sheets[0]], 0).setDisplaySize(BB2_DISPLAY, BB2_DISPLAY);
+    const lighting = bb2FootLighting(scene, spr, texFor, hc);
     const labelY = BB2_SHEETS[sheets[0]].labelY;
     const num = scene.add.text(0, labelY == null ? -48 : labelY, label, {
         fontSize: '9px', fontFamily: 'Arial Black', color: '#ffffff',
         stroke: '#000', strokeThickness: 2
     }).setOrigin(0.5);
-    c.add([shadow, spr, num]);
+    c.add([lighting.shade, spr, num]);
 
     c._bb2 = true;
     c._spr = spr;
@@ -594,6 +632,7 @@ function bb2MakePlayer(scene, colorObj, label, posKey) {
         const frame = clip.start + Math.round(pose * (clip.count - 1));
         spr.anims.stop();
         spr.setTexture(texFor['batter-actions'], frame).setFlipX(false);
+        lighting.paint();
         c._anim = 'load_charge';
         c._animKey = c._resolve('load_charge');
     };

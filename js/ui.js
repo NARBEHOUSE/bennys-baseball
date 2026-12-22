@@ -156,6 +156,7 @@ class ScanList {
                 t.setScale(1);
             }
         });
+        this.scene.sportsView?.sync(this);
     }
 
     _announceCurrent(initial) {
@@ -633,13 +634,13 @@ class BaseTargetSelector {
             : false;
 
         this.gfx = scene.add.graphics().setDepth(45);
-        this.titleTxt = scene.add.text(W / 2, 86, cfg.title || 'Where do you throw?', {
+        this.titleTxt = scene.add.text(W / 2, 69, cfg.title || 'Where do you throw?', {
             fontSize: '30px', fontFamily: 'Arial Black', color: '#FFD700',
             stroke: '#000', strokeThickness: 5
         }).setOrigin(0.5).setDepth(46);
 
         this.chips = this.options.map(o =>
-            scene.add.text(o.fielder.x, o.fielder.y - 40, o.chip, {
+            scene.add.text(o.fielder.x, o.fielder.y + (o.value==='bat'?57:-40), o.chip, {
                 fontSize: '17px', fontFamily: 'Arial Black', color: '#ffffff',
                 stroke: '#000', strokeThickness: 5
             }).setOrigin(0.5).setDepth(46));
@@ -679,28 +680,30 @@ class BaseTargetSelector {
         const cam = this.scene.cameras.main;
         const wv = cam.worldView;
         if (wv.width > 0) {
-            this.titleTxt.setPosition(wv.centerX, wv.y + 86 / (cam.zoom / (this.scene._renderScale || 1))).setScale((this.scene._renderScale || 1) / cam.zoom);
+            this.titleTxt.setPosition(wv.centerX, wv.y + 69 / (cam.zoom / (this.scene._renderScale || 1))).setScale((this.scene._renderScale || 1) / cam.zoom);
         }
         this.options.forEach((o, i) => {
             const f = o.fielder;
             if (!f || f.active === false) return;   // plain {x,y} spots are fine
             const sel = i === this.index;
-            this.chips[i].setPosition(f.x, f.y - 40);
+            // Leave the batter’s face and bat clear. The actual target stays put.
+            this.chips[i].setPosition(f.x, f.y + (o.value==='bat'?57:-40));
             this.zones[i].setPosition(f.x, f.y);
+            const ringY = f.y - (o.value === 'bat' ? 17 : 0);
             if (sel) {
                 // Big, bright, pulsing ring — designed for low vision
                 const r = 32 + Math.sin(this._pulse * 2) * 4;
                 g.fillStyle(0xFFD54A, 0.28);
-                g.fillCircle(f.x, f.y, r);
+                g.fillCircle(f.x, ringY, r);
                 g.lineStyle(7, 0xFFD54A, 1);
-                g.strokeCircle(f.x, f.y, r);
+                g.strokeCircle(f.x, ringY, r);
                 g.lineStyle(3, 0x000000, 0.6);
-                g.strokeCircle(f.x, f.y, r + 5);
-                this.chips[i].setColor('#FFD54A').setScale(1.2);
+                g.strokeCircle(f.x, ringY, r + 5);
+                this.chips[i].setColor('#FFD54A').setScale(this.zoomOnScan ? 1.2 : 1.55);
             } else {
                 const a = 0.5 + 0.25 * Math.sin(this._pulse + i * 1.3);
                 g.lineStyle(4, 0xffffff, a);
-                g.strokeCircle(f.x, f.y, 27);
+                g.strokeCircle(f.x, ringY, 27);
                 this.chips[i].setColor('#ffffff').setScale(1);
             }
             // Classic pause emblem (two bars) inside the pause ring

@@ -35,6 +35,8 @@ class GameScene extends BaseballScene {
         this.audio = audioSys();
         this.season = seasonMgr();
         this._playerMotion = new BaseballPlayerMotion(this);
+        this._cameraMove = this._viewRequest = null;
+        this._battingCam = false;
         this.cameras.main.setBounds(0, 0, W, H);
         this.isSeason = !!(data && data.isSeason);
 
@@ -149,7 +151,7 @@ class GameScene extends BaseballScene {
         });
 
         // Opening announcement (with series context)
-        const you = TEAM_COLORS.player.name, cpu = TEAM_COLORS.cpu.name;
+        const you = bb2TeamName(TEAM_COLORS.player.name), cpu = bb2TeamName(TEAM_COLORS.cpu.name);
         let announcement = `${you} versus ${cpu}.`;
         if (this.isSeason) {
             const s = this.season.seriesInfo();
@@ -1056,23 +1058,46 @@ class GameScene extends BaseballScene {
         return this._ballFlight;
     }
 
-    // Camera helpers — ported verbatim in behavior from football's game.js
+    // Interpolate the projected image, not two independent world-space offsets.
+    // A base in the centre of both views must stay there throughout the move.
     _zoomOnPoint(wx, wy, zoom, duration) {
-        this._viewRequest = {x:wx,y:wy,zoom};
-        // Match the batting close-up: give fielding action the full view,
-        // instead of magnifying screen-pinned scores over the receiver.
-        (this.hudAll || []).forEach(o => o.setVisible(zoom === 1 && !this._battingCam));
-        const cam = this.cameras.main, scale = this._renderScale || 1;
-        if (this._cameraMove) this._cameraMove.stop();
+        const cam = this.cameras.main;
+        const startZoom = cam.zoom / (this._renderScale || 1);
+        const x = Math.max(0, Math.min(W - W / zoom, wx - W / (2 * zoom)));
+        const y = Math.max(0, Math.min(H - H / zoom, wy - H / (2 * zoom)));
+        const startX = cam.scrollX * startZoom, startY = cam.scrollY * startZoom;
+        const endX = x * zoom, endY = y * zoom;
+        const view = this._viewRequest;
+        // Play cleanup and scan changes can ask for the same wide shot.
+        if (duration && this._cameraMove?.isPlaying() && view?.zoom === zoom && view.x === x && view.y === y) return;
+        this._cameraMove?.stop();
         this._cameraMove = null;
-        const targetX = Math.max(0, Math.min(W-W/zoom, wx-W/(2*zoom)));
-        const targetY = Math.max(0, Math.min(H-H/zoom, wy-H/(2*zoom)));
-        if (duration === 0) {
-            cam.setScroll(targetX, targetY).setZoom(zoom * scale);
+        this._viewRequest = {x,y,zoom};
+        const hud = this.hudAll || [];
+        const settle = () => {
+            this._cameraMove = null;
+            cam.setScroll(x, y).setZoom(zoom * (this._renderScale || 1));
+            // A scroll factor of zero still inherits zoom. Restoring this at
+            // the start of the return flashes an oversized score over the bag.
+            hud.forEach(o => o.setVisible(zoom === 1 && !this._battingCam));
+        };
+        if (!duration || (startZoom === zoom && cam.scrollX === x && cam.scrollY === y)) {
+            settle();
             return;
         }
-        this._cameraMove = this.tweens.add({targets:cam,scrollX:targetX,scrollY:targetY,zoom:zoom*scale,
-            duration, ease:'Sine.easeOut'});
+        hud.forEach(o => o.setVisible(false));
+        const move = { progress: 0 };
+        this._cameraMove = this.tweens.add({
+            targets: move, progress: 1, duration, ease: 'Sine.easeInOut',
+            onUpdate: () => {
+                const t = move.progress;
+                const z = startZoom + (zoom - startZoom) * t;
+                cam.setScroll((startX + (endX - startX) * t) / z,
+                              (startY + (endY - startY) * t) / z);
+                cam.setZoom(z * (this._renderScale || 1));
+            },
+            onComplete: settle
+        });
     }
 
     _zoomOut(duration = 340) {
@@ -1169,7 +1194,8 @@ class GameScene extends BaseballScene {
             if(black){bg.lineStyle(7,0xaaaaaa,1);bg.strokeRoundedRect(x,20,230,86,10);}
             bg.lineStyle(4,color.hex,1);bg.strokeRoundedRect(x,20,230,86,10);
             bg.fillStyle(color.hex,1);bg.fillRect(x+4,90,222,12);
-            label.setText((x===20?'AWAY':'HOME')+'\n'+name.toUpperCase()).setColor('#ffffff');
+            label.setText((x===20?'AWAY':'HOME')+' · '+name.toUpperCase()+'\n'+(BASEBALL_CLUBS[name] || name).toUpperCase());
+            label.setScale(Math.min(1, (score > 99 ? 94 : 116)/label.width)).setColor('#ffffff');
             number.setText(String(score)).setColor('#ffffff').setStroke('#07151a',2)
                 .setFontSize(String(score).length>2?'48px':'60px');
         }
@@ -1304,7 +1330,7 @@ class GameScene extends BaseballScene {
         const inn = ORDINALS[this.gs.inning] || `inning ${this.gs.inning}`;
         const halfText = this.gs.half === 'top' ? 'Top' : 'Bottom';
         const battingTeam = this.isPlayerBatting() ? TEAM_COLORS.player.name : TEAM_COLORS.cpu.name;
-        this.audio.speak(`${halfText} of the ${inn}. ${battingTeam} batting.`);
+        this.audio.speak(`${halfText} of the ${inn}. ${bb2TeamName(battingTeam)} batting.`);
         this.updateHUD();
         this.time.delayedCall(3800, () => this.nextPlay());
     }
@@ -1552,7 +1578,7 @@ class GameScene extends BaseballScene {
             this.throwToPlayer(this.fielders.C, this.fielders[coverPos], {duration:throwFlightMs,arc:46}, () => {
                 if(runnerAtBag){success=true;if(runner){runner._runnerOut=false;this.bb2Anim(runner,'safe_stand');}}
                 if (!success) this.audio.play('tag');
-                this.cameras.main.shake(120, 0.005);
+                // Keep the bag steady while the runner slides and the call appears.
                 if (success) {
                     this.gs.bases[targetBase] = this.gs.bases[fromBase];
                     this.gs.bases[fromBase] = null;
@@ -1567,7 +1593,6 @@ class GameScene extends BaseballScene {
                     this.audio.play('fail');
                 }
                 this.time.delayedCall(1200, () => {
-                    this._zoomOut(380);
                     this.finishPlay(success ? 'Steal' : 'Caught Stealing');
                 });
             });
@@ -3402,10 +3427,8 @@ class GameScene extends BaseballScene {
             y: Phaser.Math.Linear(FIELD.HOME.y, fhome.y, 0.70) + Phaser.Math.Between(-8, 8)
         });
 
-        // On contact the batter and every runner take off (they hold partway
-        // while you decide). Quick zoom punch on the pickup, then FULLY zoom
-        // out before the menu — UI scales with camera zoom, so menus must
-        // only ever appear at zoom 1.
+        // The field stays wide from pickup through target selection. Retain
+        // the original 700 + 320 ms decision lead-in and all runner timing.
         this.startContactRunners();
         this.startGroundCoverage(fielderPos);
         this._ballBusy = (this._ballBusy || 0) + 1;
@@ -3413,12 +3436,8 @@ class GameScene extends BaseballScene {
             this.audio.play('catch');
             this.releaseBall();
             this.hideHeldBall();
-            this._zoomOnPoint(spot.x, spot.y, 1.4, 280);
             this.audio.speak(`Ground ball to ${FIELDER_NAMES[fielderPos]}!`);
-            this.time.delayedCall(700, () => {
-                this._zoomOut(300);
-                this.time.delayedCall(320, () => this.showThrowMenu(fielderPos, spot));
-            });
+            this.time.delayedCall(1020, () => this.showThrowMenu(fielderPos, spot));
         });
     }
 
@@ -3450,7 +3469,7 @@ class GameScene extends BaseballScene {
             };
         });
         this.setMenu(new BaseTargetSelector(this, {
-            targets, audio: this.audio, title: 'Make the Throw!', zoomOnScan: true,
+            targets, audio: this.audio, title: 'Make the Throw!', zoomOnScan: false,
             onSelect: (opt) => {
                 this.setMenu(null);
                 this.resolveGroundThrow(fielderPos, spot, opt);
@@ -3469,7 +3488,6 @@ class GameScene extends BaseballScene {
             const done = () => {
                 if (--pending !== 0) return;
                 this.audio.speak('Single.');
-                this._zoomOut(360);
                 this.finishPlay('Single');
             };
             ['batter', 'first', 'second', 'third'].forEach(k =>
@@ -3497,7 +3515,7 @@ class GameScene extends BaseballScene {
             const runnerKey = runnerForBase[targetBase];
 
             this.audio.speak(`Taking it to ${BASE_NAMES[targetBase]}!`);
-            this._zoomOnPoint(bag.x, bag.y, 1.6, Math.max(300, runMs));
+            this._zoomOnPoint(bag.x, bag.y, 1.6, Math.max(520, runMs));
             this.stopPlayerMovement(fielder);
             this.clearBagFor(fielderPos, bag.x + 7, bag.y + 7);
             // The ball rides in his glove — visible again for the carry, since
@@ -3531,7 +3549,6 @@ class GameScene extends BaseballScene {
                     });
                     gs.pendingBaseUpdate = () => this.updateBases('Single', 'comp');
                     this.time.delayedCall(1300, () => {
-                        this._zoomOut(380);
                         this.finishPlay('Single');
                     });
                 }
@@ -3543,7 +3560,7 @@ class GameScene extends BaseballScene {
 
         this.audio.speak(`Throw to ${BASE_NAMES[targetBase]}!`);
         // Camera rides the throw to the bag while the cover man and runner race in
-        this._zoomOnPoint(bag.x, bag.y, 1.6, Math.max(280, result.throwTimeMs));
+        this._zoomOnPoint(bag.x, bag.y, 1.6, Math.max(520, result.throwTimeMs));
 
         this.animateThrowRace({
             fromXY: spot, throwerPos: fielderPos, targetBase,
@@ -3562,7 +3579,6 @@ class GameScene extends BaseballScene {
                 });
                 gs.pendingBaseUpdate = () => this.updateBases('Single', 'comp');
                 this.time.delayedCall(1300, () => {
-                    this._zoomOut(380);
                     this.finishPlay('Single');
                 });
             }
@@ -3611,7 +3627,7 @@ class GameScene extends BaseballScene {
                     gs.bases.first = null;
                 }
             };
-            this.time.delayedCall(1200, () => { this._zoomOut(380); this.finishPlay('Ground Out'); });
+            this.time.delayedCall(1200, () => { this.finishPlay('Ground Out'); });
             return;
         }
 
@@ -3628,7 +3644,7 @@ class GameScene extends BaseballScene {
                     }
                     gs.bases.second=null;gs.bases.first='comp';
                 };
-                this.time.delayedCall(1300,()=>{this._zoomOut(380);this.finishPlay('Ground Out');});
+                this.time.delayedCall(1300,()=>{this.finishPlay('Ground Out');});
                 return;
             }
             if (gs.outs < GAME_CONSTANTS.GAME_RULES.MAX_OUTS) {
@@ -3657,7 +3673,7 @@ class GameScene extends BaseballScene {
                                 }
                                 gs.bases.second = null;
                             };
-                            this.time.delayedCall(1600, () => { this._zoomOut(380); this.finishPlay('Double Play'); });
+                            this.time.delayedCall(1600, () => { this.finishPlay('Double Play'); });
                         } else {
                             this.bigMessage('OUT AT 2ND', 1300);
                             this.audio.speak(`Safe at first. ${gs.outs} ${gs.outs === 1 ? 'out' : 'outs'}.`);
@@ -3670,14 +3686,14 @@ class GameScene extends BaseballScene {
                                 gs.bases.second = null;
                                 gs.bases.first = 'comp'; // batter reaches
                             };
-                            this.time.delayedCall(1300, () => { this._zoomOut(380); this.finishPlay('Ground Out'); });
+                            this.time.delayedCall(1300, () => { this.finishPlay('Ground Out'); });
                         }
                     });
                 });
             } else {
                 this.bigMessage('OUT!', 1300);
                 this.audio.speak('Out at second!');
-                this.time.delayedCall(1300, () => { this._zoomOut(380); this.finishPlay('Ground Out'); });
+                this.time.delayedCall(1300, () => { this.finishPlay('Ground Out'); });
             }
             return;
         }
@@ -3694,7 +3710,7 @@ class GameScene extends BaseballScene {
                 if (gs.bases.first) { gs.bases.second = gs.bases.first; }
                 gs.bases.first = 'comp';             // batter reaches
             };
-            this.time.delayedCall(1400, () => { this._zoomOut(380); this.finishPlay('Ground Out'); });
+            this.time.delayedCall(1400, () => { this.finishPlay('Ground Out'); });
             return;
         }
 
@@ -3709,7 +3725,7 @@ class GameScene extends BaseballScene {
                 if (gs.bases.first) { gs.bases.second = gs.bases.first; }
                 gs.bases.first = 'comp';             // batter reaches
             };
-            this.time.delayedCall(1500, () => { this._zoomOut(380); this.finishPlay('Ground Out'); });
+            this.time.delayedCall(1500, () => { this.finishPlay('Ground Out'); });
         }
     }
 
@@ -3743,7 +3759,6 @@ class GameScene extends BaseballScene {
             const done = () => {
                 if (--pending !== 0) return;
                 this.audio.speak('The play stands.');
-                this._zoomOut(360);
                 this.finishPlay('Single');
             };
             ['batter', 'first', 'second', 'third'].forEach(k =>
@@ -3785,12 +3800,12 @@ class GameScene extends BaseballScene {
                         gs.bases.first = 'comp';
                     }
                 };
-                this.time.delayedCall(1700, () => { this._zoomOut(380); this.finishPlay('Ground Out'); });
+                this.time.delayedCall(1700, () => { this.finishPlay('Ground Out'); });
             } else {
                 this.bigMessage('SAFE!', 1400);
                 this.audio.speak(contested === 'home' ? 'Safe. Run scores.' : 'Safe at third.');
                 gs.pendingBaseUpdate = () => this.updateBases('Single', 'comp');
-                this.time.delayedCall(1400, () => { this._zoomOut(380); this.finishPlay('Single'); });
+                this.time.delayedCall(1400, () => { this.finishPlay('Single'); });
             }
         });
     }
@@ -4064,10 +4079,12 @@ class ResultScene extends BaseballScene {
             color: isChamp ? '#ffd700' : data.playerWon ? '#ffe14d' : '#ff8888',
             stroke: '#000', strokeThickness: 10
         }).setOrigin(0.5);
-        this.add.text(W / 2, 216, `Final Score:  YOU ${data.you}  —  CPU ${data.cpu}`, {
+        const scoreLine=this.add.text(W / 2, 216, `${bb2TeamName(data.playerColorName)} ${data.you}  —  ${data.cpu} ${bb2TeamName(data.opponentColorName)}`, {
             fontSize: '28px', fontFamily: 'Arial Black', color: '#ffffff',
             stroke: '#000', strokeThickness: 5
         }).setOrigin(0.5);
+
+        scoreLine.setScale(Math.min(1,(W-48)/scoreLine.width));
 
         // Season transition messaging
         let sub = '', speech = data.playerWon

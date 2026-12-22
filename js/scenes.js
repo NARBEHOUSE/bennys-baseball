@@ -87,14 +87,6 @@ class TitleScene extends BaseballScene {
         audio.startMusic();
         this.input.once('pointerdown', () => audio.startMusic());
         if (this.input.keyboard) this.input.keyboard.once('keydown', () => audio.startMusic());
-        this.drawMenuField();
-        this.add.rectangle(0, 0, W, H, 0x000000, 0.30).setOrigin(0).setDepth(1);
-
-        this.add.text(W / 2, 56, "BENNY'S BASEBALL", {
-            fontSize: '54px', fontFamily: 'Arial Black', color: '#FFD700',
-            stroke: '#000', strokeThickness: 7
-        }).setOrigin(0.5).setDepth(5);
-
         const opts = [
             { label: 'QUICK GAME',    value: 'exhibition',   hint: 'casual single game, not tracked' },
             { label: 'SEASON MODE',   value: 'season',       hint: '16 game season, playoff series, and a best of five championship' },
@@ -104,73 +96,17 @@ class TitleScene extends BaseballScene {
         ];
 
         const menuY = H / 2 + 20;
-        const panelH = opts.length * 62 + 46;
-        this.add.rectangle(W / 2, menuY, 440, panelH, 0x06120a, 0.76)
-            .setOrigin(0.5).setDepth(3).setStrokeStyle(2, 0xffd700, 0.6);
-
         this.menu = new ScanList(this, {
             x: W / 2, y: menuY, options: opts, audio,
             title: null, itemW: 380,
             onSelect: (opt) => this.handle(opt.value)
         });
 
-        this.add.text(W / 2, H - 22, 'Tap SPACE = next · hold SPACE = back · ENTER = choose · click/tap = choose', {
-            fontSize: '15px', fontFamily: 'Arial', color: '#dff5df',
-            stroke: '#000', strokeThickness: 2
-        }).setOrigin(0.5).setDepth(5);
-
+        SportsMenu.mount(this, 'home');
         this.scanInput = new ScanInput(this, {
             forward: () => this.menu.next(false),
             backward: () => this.menu.prev(false),
             select: () => this.menu.select()
-        });
-    }
-
-    // A big clean baseball-diamond backdrop filling the screen.
-    drawMenuField() {
-        const g = this.add.graphics().setDepth(0);
-        g.fillStyle(0x0a1408); g.fillRect(0, 0, W, H);
-        // Outfield grass fan
-        g.fillStyle(0x2e7d3a, 1);
-        g.beginPath();
-        g.arc(W / 2, H + 160, 640, Phaser.Math.DegToRad(200), Phaser.Math.DegToRad(340));
-        g.lineTo(W / 2 + 610, H + 160);
-        g.lineTo(W / 2 - 610, H + 160);
-        g.closePath();
-        g.fillPath();
-        // Subtle mow wedges
-        for (let i = 0; i < 8; i++) {
-            if (i % 2 === 0) continue;
-            const a0 = Phaser.Math.DegToRad(210 + i * 15), a1 = Phaser.Math.DegToRad(210 + (i + 1) * 15);
-            g.fillStyle(0xffffff, 0.045);
-            g.beginPath();
-            g.moveTo(W / 2, H + 160);
-            g.arc(W / 2, H + 160, 640, a0, a1);
-            g.closePath();
-            g.fillPath();
-        }
-        // Diamond
-        const home = { x: W / 2, y: H - 60 }, size = 210;
-        const first = { x: home.x + size, y: home.y - size * 0.72 };
-        const second = { x: home.x, y: home.y - size * 1.44 };
-        const third = { x: home.x - size, y: home.y - size * 0.72 };
-        g.fillStyle(0xb98a4a, 1);
-        const cd = { x: home.x, y: home.y - size * 0.72 };
-        const inflate = (p, d) => {
-            const dx = p.x - cd.x, dy = p.y - cd.y, len = Math.hypot(dx, dy) || 1;
-            return { x: p.x + dx / len * d, y: p.y + dy / len * d };
-        };
-        g.fillPoints([home, first, second, third].map(p => inflate(p, 34)), true);
-        g.fillStyle(0x2c7a38, 1);
-        g.fillPoints([home, first, second, third].map(p => inflate(p, -26)), true);
-        g.fillStyle(0xb98a4a, 1);
-        g.fillEllipse(cd.x, cd.y + 6, 52, 32);
-        g.lineStyle(3, 0xffffff, 0.85);
-        g.strokePoints([home, first, second, third], true);
-        [first, second, third].forEach(b => {
-            g.fillStyle(0xffffff, 1);
-            g.save(); g.translateCanvas(b.x, b.y); g.rotateCanvas(Math.PI / 4);
-            g.fillRect(-8, -8, 16, 16); g.restore();
         });
     }
 
@@ -206,28 +142,14 @@ class SettingsScene extends BaseballScene {
     create() {
         this._confirmingReset = false;
         this.audio = audioSys();
-        this._buildBg();
-        this.add.text(W / 2, 42, 'SETTINGS', {
-            fontSize: '36px', fontFamily: 'Arial Black', color: '#FFD700',
-            stroke: '#000', strokeThickness: 5
-        }).setOrigin(0.5).setDepth(5);
         this._buildMenu();
+        SportsMenu.mount(this, 'settings');
         this.scanInput = new ScanInput(this, {
             forward:  () => this.menu && this.menu.next(false),
             backward: () => this.menu && this.menu.prev(false),
             select:   () => this.menu && this.menu.select(),
             escape:   () => this.scene.start('TitleScene')
         });
-    }
-
-    _buildBg() {
-        this.add.rectangle(0, 0, W, H, 0x0a1408).setOrigin(0);
-        const bg = this.add.graphics();
-        for (let i = 0; i < 20; i++) {
-            bg.fillStyle(i % 2 === 0 ? 0x0d1b0b : 0x0a1408, 1);
-            bg.fillRect(0, i * 32, W, 32);
-        }
-        this.add.rectangle(0, 0, W, H, 0x000000, 0.18).setOrigin(0);
     }
 
     _buildMenu(restoreIndex = -1) {
@@ -434,13 +356,14 @@ class ColorSelectScene extends BaseballScene {
         const badge=NarbeScanStatusBadge.create({host});let status='';
         this.colorChoice=NarbeChoiceScanAdapter.create({holdThreshold:3000,stateHost:host,speak:text=>NarbeVoiceManager.speak(text),badge:{update(v,c){status=v;badge.update(v,{state:c.state});},destroy(){badge.destroy();host.remove();}},onHighlight:(item,state)=>{if(item)this.colorIndex=item.position;this.drawColor();if(item){this.nameTxt.setText(COLOR_OPTIONS[this.colorIndex].name);const r=this._card,g=this.card;g.lineStyle(4,0xffffff,1);if(status==='Paused'){g.fillStyle(0xffffff,1);for(let x=r.x;x<=r.x+r.w;x+=8){g.fillCircle(x,r.y,2);g.fillCircle(x,r.y+r.h,2);}for(let y=r.y;y<=r.y+r.h;y+=8){g.fillCircle(r.x,y,2);g.fillCircle(r.x+r.w,y,2);}}else g.strokeRoundedRect(r.x,r.y,r.w,r.h,18);}},onSelect:()=>this.start(true)});
         this.__stationaryChoice={active:true,scene:this,_choice:{adapter:this.colorChoice}};
-        this.colorChoice.sync({key:'team-color',statusHost:host,items:COLOR_OPTIONS.map((c,i)=>({id:c.name,label:c.name,position:i}))});
+        this.colorChoice.sync({key:'team-color',statusHost:host,items:COLOR_OPTIONS.map((c,i)=>({id:c.name,label:bb2TeamName(c.name),position:i}))});
         this.events.once('shutdown',()=>{this.__stationaryChoice.active=false;this.colorChoice.dispose();});
         // Fetch the next screen's art while the player chooses a team.
         bb2PrefetchSprites();
 
         this.input.keyboard.on('keydown-LEFT', () => this.cycle(-1));
         this.input.keyboard.on('keydown-RIGHT', () => this.cycle(1));
+        SportsMenu.mount(this, 'team');
         this.scanInput = new ScanInput(this, {
             forward: () => this.cycle(1),
             backward: () => this.cycle(-1),
@@ -468,7 +391,7 @@ class ColorSelectScene extends BaseballScene {
         this.colorIndex = (this.colorIndex + dir + COLOR_OPTIONS.length) % COLOR_OPTIONS.length;
         this.drawColor();
         audioSys().play('scan');
-        audioSys().speak(COLOR_OPTIONS[this.colorIndex].name, true);
+        audioSys().speak(bb2TeamName(COLOR_OPTIONS[this.colorIndex].name), true);
     }
 
     drawColor() {
@@ -480,6 +403,7 @@ class ColorSelectScene extends BaseballScene {
         if (this.capImg) { this.capImg.destroy(); this.capImg = null; }
         this.capImg = addCapSprite(this, c.name, W / 2, b.y + (b.h - 60) / 2 + 8, 128, { depth: 3 });
         this.nameTxt.setText(c.name);
+        this.sportsView?.showTeam();
     }
 
     start(fromChoice=false) {
@@ -527,14 +451,6 @@ class SeasonScene extends BaseballScene {
         const season = seasonMgr();
 
         if (!season.isActive()) {
-            this.add.rectangle(0, 0, W, H, 0x0a1408).setOrigin(0);
-            this.add.text(W / 2, 200, 'NO ACTIVE SEASON', {
-                fontSize: '34px', fontFamily: 'Arial Black', color: '#FFD700',
-                stroke: '#000', strokeThickness: 5
-            }).setOrigin(0.5);
-            this.add.text(W / 2, 260, 'Start a new season to track your record.', {
-                fontSize: '18px', fontFamily: 'Arial', color: '#a8dba8'
-            }).setOrigin(0.5);
             audio.speak('No active season. Start a new season?', true);
             this.menu = new ScanList(this, {
                 x: W / 2, y: 370, audio,
@@ -545,6 +461,7 @@ class SeasonScene extends BaseballScene {
                 itemW: 340,
                 onSelect: (opt) => this.handle(opt.value)
             });
+            SportsMenu.mount(this, 'season');
             this.scanInput = new ScanInput(this, {
                 forward:  () => this.menu.next(false),
                 backward: () => this.menu.prev(false),
@@ -556,48 +473,7 @@ class SeasonScene extends BaseballScene {
 
         const d = season.data;
         const rows = this._buildRows(d, d.results || []);
-        const ROW_H  = Math.max(19, Math.floor(400 / rows.length));
-        const LIST_Y = 82;
         const BTNS_Y = 538;
-
-        this.add.rectangle(0, 0, W, H, 0x0a1408).setOrigin(0);
-        const bg = this.add.graphics();
-        for (let i = 0; i < 20; i++) {
-            bg.fillStyle(i % 2 === 0 ? 0x0d1b0b : 0x0a1408, 1);
-            bg.fillRect(0, i * 32, W, 32);
-        }
-        this.add.rectangle(0, 0, W, H, 0x000000, 0.20).setOrigin(0);
-
-        this.add.text(W / 2, 14, 'SEASON RECORD', {
-            fontSize: '28px', fontFamily: 'Arial Black', color: '#FFD700',
-            stroke: '#000', strokeThickness: 5
-        }).setOrigin(0.5, 0);
-
-        this.add.text(W / 2, 47, `${d.wins} - ${d.losses}   ·   ${this._stageLabel(season)}`, {
-            fontSize: '17px', fontFamily: 'Arial', color: '#a8dba8',
-            stroke: '#000', strokeThickness: 2
-        }).setOrigin(0.5, 0);
-
-        this.add.graphics().lineStyle(1, 0x3d6b3d, 0.7).lineBetween(24, 68, W - 24, 68);
-        this._drawColHeaders(76);
-        this.add.graphics().lineStyle(1, 0x3d6b3d, 0.4).lineBetween(24, LIST_Y, W - 24, LIST_Y);
-
-        rows.forEach((row, i) => {
-            const cy = LIST_Y + i * ROW_H + ROW_H / 2;
-            this._drawRow(cy, row, ROW_H);
-        });
-
-        const listBottom = LIST_Y + rows.length * ROW_H;
-        this.add.graphics().lineStyle(1, 0x3d6b3d, 0.6).lineBetween(24, listBottom + 6, W - 24, listBottom + 6);
-
-        if (season.isSeasonOver()) {
-            this.add.text(W / 2, listBottom + 16, this._overLabel(d), {
-                fontSize: '20px', fontFamily: 'Arial Black',
-                color: d.stage === 'champions' ? '#FFD700' : '#ff8866',
-                stroke: '#000', strokeThickness: 3
-            }).setOrigin(0.5, 0);
-        }
-
         const opts = [];
         if (!season.isSeasonOver()) {
             if (season.hasGameInProgress()) {
@@ -608,8 +484,8 @@ class SeasonScene extends BaseballScene {
                 opts.push({
                     label: 'RESUME GAME',
                     value: 'resume',
-                    hint: `${d.teamColor} ${savedGs.score[youKey]} - ${savedGs.score[cpuKey]} ${d.opponentColor} · ${halfTxt} ${savedGs.inning}`,
-                    speakText: `Resume game. ${d.teamColor} ${savedGs.score[youKey]}, ${d.opponentColor} ${savedGs.score[cpuKey]}, ${halfTxt} of the ${savedGs.inning}.`
+                    hint: `${bb2TeamName(d.teamColor)} ${savedGs.score[youKey]} - ${savedGs.score[cpuKey]} ${bb2TeamName(d.opponentColor)} · ${halfTxt} ${savedGs.inning}`,
+                    speakText: `Resume game. ${bb2TeamName(d.teamColor)} ${savedGs.score[youKey]}, ${bb2TeamName(d.opponentColor)} ${savedGs.score[cpuKey]}, ${halfTxt} of the ${savedGs.inning}.`
                 });
             } else {
                 opts.push({ label: 'PLAY NEXT GAME', value: 'play' });
@@ -623,18 +499,22 @@ class SeasonScene extends BaseballScene {
             itemW: 340, itemH: 38, gap: 8,
             onSelect: (opt) => this.handle(opt.value)
         });
+        SportsMenu.mount(this, 'record', { rows,
+            summary: bb2TeamName(d.teamColor) + ' · ' + d.wins + ' wins · ' + d.losses + ' losses · ' +
+                (season.isSeasonOver() ? this._overLabel(d) : this._stageLabel(season))
+        });
 
         // TTS summary
         let tts;
         if (season.isSeasonOver()) {
             tts = this._overLabel(d);
         } else if (season.hasGameInProgress()) {
-            tts = `Record ${d.wins} and ${d.losses}. You have a game in progress against ${d.opponentColor}.`;
+            tts = `Record ${d.wins} and ${d.losses}. You have a game in progress against ${bb2TeamName(d.opponentColor)}.`;
         } else if (d.stage === 'regular') {
-            tts = `Record ${d.wins} and ${d.losses}. Next game against ${d.opponentColor}.`;
+            tts = `Record ${d.wins} and ${d.losses}. Next game against ${bb2TeamName(d.opponentColor)}.`;
         } else {
             const s = season.seriesInfo();
-            tts = `Record ${d.wins} and ${d.losses}. ${this._tc(s.label)} series against ${d.opponentColor}. The series is ${s.wins} to ${s.losses}.`;
+            tts = `Record ${d.wins} and ${d.losses}. ${this._tc(s.label)} series against ${bb2TeamName(d.opponentColor)}. The series is ${s.wins} to ${s.losses}.`;
         }
         audio.speak(tts, true);
 
@@ -689,103 +569,6 @@ class SeasonScene extends BaseballScene {
         return rows;
     }
 
-    _drawColHeaders(y) {
-        const s = { fontSize: '12px', fontFamily: 'Arial', fontStyle: 'bold',
-                    color: '#4d844d', stroke: '#000', strokeThickness: 1 };
-        this.add.text(44,  y, '#',        s).setOrigin(0.5, 0.5);
-        this.add.text(70,  y, 'GAME',     s).setOrigin(0,   0.5);
-        this.add.text(265, y, 'OPPONENT', s).setOrigin(0,   0.5);
-        this.add.text(695, y, 'RESULT',   s).setOrigin(0.5, 0.5);
-        this.add.text(868, y, 'SCORE',    s).setOrigin(0.5, 0.5);
-    }
-
-    _drawRow(cy, row, rowH) {
-        const pad    = rowH - 4;
-        const fMain  = `${Math.min(16, Math.max(13, rowH - 9))}px`;
-        const fSmall = `${Math.min(14, Math.max(12, rowH - 11))}px`;
-
-        if (row.kind === 'next') {
-            const g = this.add.graphics();
-            g.fillStyle(0x1a2e0a, 1);
-            g.fillRect(24, cy - pad / 2, W - 48, pad);
-            g.lineStyle(2, 0xffd700, 0.85);
-            g.strokeRect(24, cy - pad / 2, W - 48, pad);
-
-            this.add.text(44, cy, String(row.gameNum), {
-                fontSize: fSmall, fontFamily: 'Arial Black', color: '#FFD700',
-                stroke: '#000', strokeThickness: 2
-            }).setOrigin(0.5, 0.5);
-            this.add.text(70, cy, row.label, {
-                fontSize: fSmall, fontFamily: 'Arial', color: '#FFD700',
-                stroke: '#000', strokeThickness: 1
-            }).setOrigin(0, 0.5);
-
-            const opp = getColorByName(row.oppName);
-            const capH = Math.min(rowH - 6, 18);
-            addCapSprite(this, row.oppName, 274, cy, capH);
-            this.add.text(294, cy, row.oppName, {
-                fontSize: fMain, fontFamily: 'Arial Black', color: opp.textCss,
-                stroke: '#000', strokeThickness: 2
-            }).setOrigin(0, 0.5);
-
-            this.add.text(695, cy, '► NEXT', {
-                fontSize: fMain, fontFamily: 'Arial Black', color: '#FFD700',
-                stroke: '#000', strokeThickness: 2
-            }).setOrigin(0.5, 0.5);
-
-        } else if (row.kind === 'done') {
-            const r   = row.result;
-            const won = r.win;
-            this.add.rectangle(W / 2, cy, W - 48, pad, won ? 0x193519 : 0x351919, 0.55).setOrigin(0.5);
-
-            this.add.text(44, cy, String(row.gameNum), {
-                fontSize: fSmall, fontFamily: 'Arial', color: '#888888'
-            }).setOrigin(0.5, 0.5);
-            this.add.text(70, cy, row.label, {
-                fontSize: fSmall, fontFamily: 'Arial', color: '#7ab87a'
-            }).setOrigin(0, 0.5);
-
-            const opp = getColorByName(r.opp);
-            const capH = Math.min(rowH - 8, 14);
-            addCapSprite(this, r.opp, 274, cy, capH);
-            this.add.text(294, cy, r.opp, {
-                fontSize: fMain, fontFamily: 'Arial', fontStyle: 'bold', color: opp.textCss,
-                stroke: '#000', strokeThickness: 1
-            }).setOrigin(0, 0.5);
-
-            this.add.text(695, cy, won ? 'WIN' : 'LOSS', {
-                fontSize: fMain, fontFamily: 'Arial Black',
-                color: won ? '#55ee55' : '#ee5555', stroke: '#000', strokeThickness: 2
-            }).setOrigin(0.5, 0.5);
-
-            this.add.text(868, cy, `${r.us} - ${r.them}`, {
-                fontSize: fSmall, fontFamily: 'Arial', color: '#cccccc'
-            }).setOrigin(0.5, 0.5);
-
-        } else {
-            this.add.rectangle(W / 2, cy, W - 48, pad, 0x0d1a0d, 0.35).setOrigin(0.5);
-
-            this.add.text(44, cy, String(row.gameNum), {
-                fontSize: fSmall, fontFamily: 'Arial', color: '#555555'
-            }).setOrigin(0.5, 0.5);
-            this.add.text(70, cy, row.label, {
-                fontSize: fSmall, fontFamily: 'Arial', color: '#4a6e4a'
-            }).setOrigin(0, 0.5);
-
-            addCapSprite(this, row.oppName, 274, cy, Math.min(rowH - 8, 14), { alpha: 0.55 });
-            this.add.text(294, cy, row.oppName, {
-                fontSize: fMain, fontFamily: 'Arial', color: '#6a946a'
-            }).setOrigin(0, 0.5);
-
-            this.add.text(695, cy, '--', {
-                fontSize: fSmall, fontFamily: 'Arial', color: '#3d5c3d'
-            }).setOrigin(0.5, 0.5);
-            this.add.text(868, cy, '--', {
-                fontSize: fSmall, fontFamily: 'Arial', color: '#3d5c3d'
-            }).setOrigin(0.5, 0.5);
-        }
-    }
-
     _stageLabel(season) {
         const d = season.data;
         if (d.stage === 'regular') return `Regular Season — Game ${d.gamesPlayed + 1} of ${SEASON.REGULAR_GAMES}`;
@@ -838,18 +621,6 @@ class InstructionsScene extends BaseballScene {
 
     create() {
         const audio = audioSys();
-        this.add.rectangle(0, 0, W, H, 0x0a1408).setOrigin(0);
-        const bg = this.add.graphics();
-        for (let i = 0; i < 20; i++) {
-            bg.fillStyle(i % 2 === 0 ? 0x0d1b0b : 0x0a1408, 1);
-            bg.fillRect(0, i * 32, W, 32);
-        }
-
-        this.add.text(W / 2, 40, 'HOW TO PLAY', {
-            fontSize: '36px', fontFamily: 'Arial Black', color: '#FFD700',
-            stroke: '#000', strokeThickness: 5
-        }).setOrigin(0.5);
-
         const lines = [
             'BATTING — Pick a Swing: choose Normal, Power, Bunt, or Take Pitch.',
             'Pitch type, location and your swing choice affect contact; no hit is guaranteed.',
@@ -863,16 +634,15 @@ class InstructionsScene extends BaseballScene {
             'SEASON — Play 16 games. Win 10 or more to make the playoffs:',
             'best-of-3 quarterfinal and semifinal series, then a best-of-5 championship.'
         ];
-        this.add.text(W / 2, 92, lines.join('\n'), {
-            fontSize: '19px', fontFamily: 'Arial', color: '#dff3e4', align: 'center',
-            stroke: '#000', strokeThickness: 2, lineSpacing: 7
-        }).setOrigin(0.5, 0);
-
         this.menu = new ScanList(this, {
             x: W / 2, y: H - 60, audio, itemW: 340,
             options: [{ label: 'BACK TO MAIN MENU', value: 'back' }],
             onSelect: () => this.scene.start('TitleScene')
         });
+        SportsMenu.mount(this, 'rules', lines.join(' ').split(/  +/).map(line => {
+            const split = line.indexOf(' — ');
+            return [line.slice(0, split), line.slice(split + 3)];
+        }));
         this.scanInput = new ScanInput(this, {
             forward:  () => this.menu.next(false),
             backward: () => this.menu.prev(false),

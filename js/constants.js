@@ -6,6 +6,25 @@
 
 const W = 1000, H = 600;
 
+// Display and speech only. Keep the original color as the stable key for
+// saved seasons, textures, team palettes, ball ownership and scan choices.
+const BASEBALL_CLUBS = Object.freeze({
+    Red: 'Rally Foxes',
+    Blue: 'Splash Otters',
+    Green: 'Pickle Poppers',
+    Yellow: 'Lemon Aces',
+    Purple: 'Moon Bats',
+    Orange: 'Peel Pirates',
+    Pink: 'Bubble Bears',
+    White: 'Snow Sliders',
+    Black: 'Midnight Mitts'
+});
+function bb2TeamName(color) {
+    const club = BASEBALL_CLUBS[color];
+    return typeof club === 'string' ? color + ' ' + club : color;
+}
+
+
 // localStorage key used by audio.js (separate from v1's bennyBaseball_audio)
 const LS_AUDIO = 'bennyBaseball2_audio';
 

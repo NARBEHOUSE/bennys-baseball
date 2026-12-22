@@ -54,13 +54,8 @@ function bb2ResizeRender(game) {
         const cam = scene.cameras.main;
         cam.setSize(W * scale, H * scale).setZoom(cam.zoom / (scene._renderScale || previous) * scale);
         scene._renderScale = scale;
-        if (scene._cameraMove && scene._viewRequest) {
-            scene._cameraMove.stop();scene._cameraMove=null;
-            const view=scene._viewRequest,z=view.zoom;
-            cam.setZoom(z*scale).setScroll(
-                Math.max(0,Math.min(W-W/z,view.x-W/(2*z))),
-                Math.max(0,Math.min(H-H/z,view.y-H/(2*z))));
-        }
+        // The camera tween uses logical zoom. Preserve its position and let
+        // it finish at the new resolution rather than jumping to its endpoint.
         const updateText = object => {
             if (object.type === 'Text') object.setResolution(scale);
             if (object.list) object.list.forEach(updateText);
