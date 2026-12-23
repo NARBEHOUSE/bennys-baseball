@@ -22,10 +22,52 @@ body {
 }
 #game { line-height: 0; width: 100vw; height: 100vh; }
 canvas { display: block; }
+/* The live bands reuse the choice screen's blue surfaces and safe areas. */
+.sports-portrait.baseball-live .sports-touch-choices { pointer-events:none; grid-template-columns:1fr; }
+.baseball-live .bb-count {
+    display:flex; justify-content:space-evenly; color:#c7edff;
+    text-transform:uppercase; letter-spacing:.055em; font-size:.86em;
+}
+.baseball-live .bb-count b {
+    display:block; color:white;
+    font:900 clamp(26px,min(10vw,6vh),52px)/1.25 'Arial Black',Arial,sans-serif;
+}
+.baseball-live .sports-touch-choices button[data-hold-swing] {
+    pointer-events:auto; touch-action:none; -webkit-touch-callout:none;
+    min-height:clamp(80px,17vh,172px);
+    font-size:clamp(20px,min(6.8vw,4.5vh),36px);
+    font-weight:900;
+}
+.baseball-live .sports-touch-choices button[data-hold-swing] small {
+    font-size:clamp(14px,min(4.1vw,2.8vh),22px);
+    margin-top:.42em;
+}
+.baseball-live .sports-touch-choices button[data-hold-swing].release {
+    background:#94ffbf; color:#06291d; border-color:white;
+}
+.baseball-live .sports-touch-choices button[data-hold-swing].release small {color:inherit}
+.baseball-live [hidden] {display:none}
 </style>
 </head>
 <body>
 <div id="game"></div>
+<template id="bb-live-bands">
+    <div class="sports-portrait baseball-live">
+        <header aria-hidden="true">
+            <h2></h2>
+            <strong>Benny’s Baseball</strong>
+            <p></p>
+        </header>
+        <div class="sports-touch-choices">
+            <div class="bb-count" aria-hidden="true">
+                <div>Balls<b></b></div>
+                <div>Strikes<b></b></div>
+                <div>Outs<b></b></div>
+            </div>
+            <button type="button" data-hold-swing hidden><span>Hold to Swing</span><small></small></button>
+        </div>
+    </div>
+</template>
 
 <!-- Keep Phaser bundled locally. A CDN-only script leaves a blank screen and no switch exit offline. -->
 <script src="/bennyshub/shared/offline-vendor/phaser-3.60.0.min.js"></script>
@@ -63,6 +105,7 @@ canvas { display: block; }
 <script src="js/game.js?v=2026.12.22.1"></script>
 <link rel="stylesheet" href="/bennyshub/shared/sports-portrait.css?v=2026.12.22.1">
 <script src="/bennyshub/shared/sports-portrait.js?v=2026.12.22.1"></script>
+<script src="js/portrait.js?v=20261223swing"></script>
 
 <script>
 window.addEventListener('load', async () => {
@@ -102,6 +145,7 @@ window.addEventListener('load', async () => {
         scene: [TitleScene, SettingsScene, InstructionsScene, ColorSelectScene, SeasonScene, GameScene, ResultScene]
     };
     const game = window.__baseball2Game = new Phaser.Game(config);
+    bb2LiveBands(game);
     game.events.on('prestep', time => bb2Graphics.frame(time));
     bb2Graphics.subscribe(() => {
         bb2ResizeRender(game);
