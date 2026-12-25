@@ -445,7 +445,8 @@ class GameScene extends BaseballScene {
         const read=this.pitchProfile();
         this.meterTitle.setText(this.ib.ballInStrikeZone
             ? `${read.spoken} | ${read.pitch} | ${read.display}`
-            : `Current: ${label}. Release at the cue, or keep holding to take.`).setColor('#ffffff');
+            : this.ib.switchCharge ? `${label}. Select at the cue to swing.` :
+              `Current: ${label}. Release at the cue, or keep holding to take.`).setColor('#ffffff');
 
         const filled = progress * p.mh;
         const g = this.powerFill;
@@ -1267,10 +1268,73 @@ class GameScene extends BaseballScene {
             forward: () => { if (this.menu && this.menu.active) this.menu.next(false); },
             backward: () => { if (this.menu && this.menu.active) this.menu.prev(false); },
             select: () => { if (this.menu && this.menu.active) this.menu.select(); },
-            isChargePhase: () => this.ib.active && (this.ib.waitingForSwing || this.ib.swingPressed),
-            chargeStart: () => this.onSwingStart(),
-            chargeRelease: () => this.onSwingRelease()
+            isChargePhase: () => this.ib.active && !this.ib.meterPaused && (this.ib.waitingForSwing || this.ib.swingPressed),
+            chargeStart: () => {
+                if (!this.ib.swingPressed) { this.ib.switchCharge = false; this.onSwingStart(); }
+            },
+            chargeRelease: () => { if (!this.ib.switchCharge) this.onSwingRelease(); }
         });
+        const pitch = () => this.ib.active && !this.ib.meterPaused && this.ib.waitingForSwing && !this.ib.swingReleased ? this.ib : null;
+        this.swingCycle = window.NarbeShot?.cycle();
+        this.swingShot = window.NarbeShot?.create({
+            active: () => !!pitch() && bb2TapCharge() && (!this.ib.swingPressed || !!this.ib.switchCharge),
+            label: () => !this.ib.swingPressed ? 'Charge' : this.ib.adjustingPower ? 'Lock power' : 'Swing',
+            highlight: (item, state, value) => {
+                if (!this.meterTitle || !pitch()) return;
+                const text = window.NarbeShot.cue(item, state, value);
+                if (text || this.ib.shotCue) {
+                    this.meterTitle.setText(text || (this.ib.swingPressed ?
+                        'Select at the cue to swing.' : 'Select to charge.'));
+                }
+                this.ib.shotCue = text;
+            },
+            directions: () => this.ib.adjustingPower ? ['Less power', 'More power'] : null,
+            adjust: delta => {
+                const max = GAME_CONSTANTS.TIMING.SWING_POWER_MAX;
+                this.ib.switchPower = Math.max(0, Math.min(max, this.ib.switchPower + delta * max / 6));
+                this.updateSwingCharge(this.ib.switchPower);
+                return this.ib.announcedSwingType + ', ' + Math.round(this.ib.switchPower / max * 100) + ' percent';
+            },
+            pause: () => {
+                this.ib.meterPaused = true;
+                this.showPauseMenu(() => {
+                    this.ib.meterPaused = false;
+                    this.ib.meterTime = Date.now();
+                    this.setBattingCamera(true);
+                });
+            },
+            speak: text => this.audio.speak(text, true)
+        });
+        const unregister = window.NarbeSwitchInput?.registerCharge?.({
+            current: pitch,
+            shot: this.swingShot,
+            charging: () => this.ib.swingPressed,
+            start: () => { this.ib.switchCharge = true; this.onSwingStart(); },
+            finish: () => {
+                if (!this.ib.switchCharge) return;
+                if (!this.ib.adjustingPower) return this.onSwingRelease();
+                this.ib.adjustingPower = false;
+                this.audio.speak('Power locked. Select to swing at the cue.', true);
+            }
+        });
+        if (unregister) {
+            // Hold the incoming ball while choosing power or considering Pause.
+            // Lock power to resume the same delivery, then swing at the cue.
+            const syncPitch = () => {
+                if (!this.pitchTween || !this.ib.waitingForSwing) return;
+                const frozen = !!(this.ib.meterPaused || this.swingShot?.frozen());
+                if (frozen === !!this.ib.pitchFrozen) return;
+                this.ib.pitchFrozen = frozen;
+                if (frozen) this.pitchTween.pause();
+                else this.pitchTween.resume();
+            };
+            this.events.on('preupdate', syncPitch);
+            this.events.once('shutdown', () => {
+                this.events.off('preupdate', syncPitch);
+                this.swingShot?.dispose();
+                unregister();
+            });
+        }
         // Arrow keys as extra conveniences (mouse users)
         this.input.keyboard.on('keydown-RIGHT', (e) => {
             if (e.repeat || this.ib.active) return;
@@ -1355,7 +1419,9 @@ class GameScene extends BaseballScene {
         // highlight (same guards as v1 showStealMenu).
         const targets = [
             { value: 'bat', label: 'Ready to Swing', chip: 'READY TO SWING',
-              hint: bb2BattingMode() === 'pick' ? 'Hear the pitch, then choose your swing when the ball stops' : 'Hold the button to charge your swing, let go to swing',
+              hint: bb2BattingMode() === 'pick' ? 'Hear the pitch, then choose your swing when the ball stops' :
+                  window.NarbeShot?.incremental() ? 'Charge, adjust and lock power. Select at the cue to swing.' :
+                  bb2TapCharge() ? 'Select to charge. Select again to swing.' : 'Hold the button to charge your swing, let go to swing',
               fielder: this.batter }
         ];
         if (bases.first && !bases.second) {
@@ -1642,7 +1708,9 @@ class GameScene extends BaseballScene {
             this.ib.pitchFlight={from,to,pitch:gs.selectedPitch};
             this.ball.setVisible(true).setAlpha(1).setPosition(from.x, from.y);
             this.setBallSpin(true);
-            this.meterTitle.setText('Hold to charge; release at the cue to swing, or keep holding to take.').setColor('#ffffff');
+            this.meterTitle.setText(window.NarbeShot?.incremental() ? 'Charge, adjust and lock power. Select at the cue to swing.' :
+                bb2TapCharge() ? 'Select to charge. Select again at the cue to swing. Wait to take.' :
+                'Hold to charge; release at the cue to swing, or keep holding to take.').setColor('#ffffff');
             this.meter.setVisible(true);
             this.updateSwingMeter(0);
             if(this.ib.pendingSwing){this.ib.pendingSwing=false;this.executeSwing();return;}
@@ -1679,6 +1747,13 @@ class GameScene extends BaseballScene {
         if (!this.ib.active || !this.ib.waitingForSwing || this.ib.swingPressed) return;
         this.ib.swingPressed = true;
         this.ib.swingPressStart = Date.now();
+        if (this.ib.switchCharge) {
+            this.swingCycle?.reset();
+            this.ib.switchPower = 0;
+            this.ib.meterTime = this.ib.swingPressStart;
+            this.ib.adjustingPower = window.NarbeShot?.incremental();
+            this.ib.stepped = this.ib.adjustingPower;
+        }
         this.ib.announcedSwingType = 'bunt';
         this.audio.speak('Bunt', true);
         this.audio.startChargeSound();
@@ -1691,23 +1766,28 @@ class GameScene extends BaseballScene {
             delay: 50, loop: true,
             callback: () => {
                 if (!this.ib.swingPressed) { this.stopChargeMonitor(); return; }
-                const hold = Date.now() - this.ib.swingPressStart;
-                const pct = Math.min(hold / GAME_CONSTANTS.TIMING.SWING_POWER_MAX, 1.0);
-                this.audio.updateChargeSound(pct);
-                this.updatePowerMeter(hold);
-                if (this.batter.setChargePose) this.batter.setChargePose(pct);
-                // The coil deepens bunt -> normal -> power so the charge
-                // tier reads on the batter's body, not just the meter.
-                if (hold >= GAME_CONSTANTS.TIMING.SWING_BUNT_MAX && this.ib.announcedSwingType === 'bunt') {
-                    this.audio.speak('Normal swing', true);
-                    this.ib.announcedSwingType = 'normal';
-                }
-                if (hold >= GAME_CONSTANTS.TIMING.SWING_POWER_MIN && this.ib.announcedSwingType === 'normal') {
-                    this.audio.speak('Power swing', true);
-                    this.ib.announcedSwingType = 'power';
-                }
+                const now = Date.now();
+                if (!this.ib.switchCharge || !this.swingCycle) return this.updateSwingCharge(now - this.ib.swingPressStart);
+                const elapsed = Math.max(0, now - this.ib.meterTime);
+                this.ib.meterTime = now;
+                if (this.ib.meterPaused || this.ib.stepped || this.swingShot.frozen()) return;
+                this.ib.switchPower = this.swingCycle.advance(this.ib.switchPower, GAME_CONSTANTS.TIMING.SWING_POWER_MAX, elapsed, elapsed / 1000);
+                this.updateSwingCharge(this.ib.switchPower);
             }
         });
+    }
+
+    updateSwingCharge(hold) {
+        const T = GAME_CONSTANTS.TIMING;
+        const pct = Math.min(hold / T.SWING_POWER_MAX, 1);
+        this.audio.updateChargeSound(pct);
+        this.updatePowerMeter(hold);
+        if (this.batter.setChargePose) this.batter.setChargePose(pct);
+        const tier = hold < T.SWING_BUNT_MAX ? 'bunt' : hold < T.SWING_POWER_MIN ? 'normal' : 'power';
+        if (tier !== this.ib.announcedSwingType && !this.ib.stepped) {
+            this.audio.speak(tier === 'bunt' ? 'Bunt' : tier === 'normal' ? 'Normal swing' : 'Power swing', true);
+        }
+        this.ib.announcedSwingType = tier;
     }
 
     stopChargeMonitor() {
@@ -1732,7 +1812,7 @@ class GameScene extends BaseballScene {
         this.stopChargeMonitor();
 
         const T = GAME_CONSTANTS.TIMING;
-        const hold = Date.now() - this.ib.swingPressStart;
+        const hold = this.ib.switchCharge && this.swingCycle ? this.ib.switchPower : Date.now() - this.ib.swingPressStart;
         if (hold < T.SWING_BUNT_MAX) {
             this.ib.swingType = 'bunt';
             this.ib.swingPowerLevel = 0.1;

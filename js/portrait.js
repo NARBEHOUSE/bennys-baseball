@@ -92,8 +92,15 @@ function bb2LiveBands(game) {
         const type = { bunt:'Bunt', normal:'Normal swing', power:'Power swing' }[ib.announcedSwingType];
         hold.classList.toggle('current', ib.swingPressed);
         hold.classList.toggle('release', ready);
+        if (bb2TapCharge() && (!ib.swingPressed || ib.switchCharge)) {
+            const select = window.NarbeSwitchInput.label('select');
+            text(caption, !ib.swingPressed ? 'Charge' : ib.adjustingPower ? 'Adjust Power' : ready ? 'Swing Now' : 'Wait for the Cue');
+            text(hint, ib.shotCue || (!ib.swingPressed ? select + ' to charge or hold here to swing.' :
+                ib.adjustingPower ? 'Adjust power and lock it.' : type + ' · ' + select + ' to swing at the cue.'));
+            return;
+        }
         text(caption, !ib.swingPressed ? 'Hold to Swing' : ready ? 'Release Now' : 'Keep Holding');
-        text(hint, !ib.swingPressed ? 'Hold here or hold Enter. Release at the cue.' :
+        text(hint, !ib.swingPressed ? 'Hold here or hold ' + window.NarbeSwitchInput.label('select') + '. Release at the cue.' :
             ready ? type : type + ' · Wait for the release cue');
     }
 

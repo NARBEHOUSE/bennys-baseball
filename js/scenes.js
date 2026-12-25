@@ -183,7 +183,7 @@ class SettingsScene extends BaseballScene {
             ? vm.getVoiceDisplayName(vm.getCurrentVoice()) : 'Default';
         const opts = [
             bb2GraphicsOption(),
-            { label: bb2BattingLabel(), value: 'batting', hint: 'Choose a swing without holding, or charge and time your release' },
+            { label: bb2BattingLabel(), value: 'batting', hint: window.NarbeShot?.incremental() ? 'Pick a swing or adjust power in steps and lock it before swinging' : bb2TapCharge() ? 'Pick a swing or tap to charge and tap again to swing' : 'Choose a swing without holding, or charge and time your release' },
             { label: `Sound Effects: ${sfxOn  ? 'ON' : 'OFF'}`, value: 'sfx' },
             { label: `Music: ${musicOn ? 'ON' : 'OFF'}`,        value: 'music' },
             { label: 'Next Track',                                value: 'nexttrack' },
@@ -257,7 +257,7 @@ class SettingsScene extends BaseballScene {
         } else if (value === 'autoscan') {
             if (nm && typeof nm.setAutoScan === 'function') {
                 const cur = nm.getSettings().autoScan;
-                nm.setAutoScan(!cur);
+                if (nm.setAutoScan(!cur, { list:this.menu, index:idx, refresh:()=>this._buildMenu(idx) })) return;
                 a.speak(!cur ? 'Auto scan on.' : 'Auto scan off.', true);
             }
             this._buildMenu(idx);
@@ -344,8 +344,9 @@ class ColorSelectScene extends BaseballScene {
             onSelect: () => this.start()
         });
 
+        const controls = window.NarbeSwitchInput.hints();
         this.add.text(W / 2, H - 28,
-            '◀ ▶ or SPACE = change colour   ·   ENTER / click = start', {
+            (controls.auto ? 'Auto Scan' : '◀ ▶ or ' + controls.scan + ' = change colour') + '   ·   ' + controls.select + ' / click = start', {
             fontSize: '15px', fontFamily: 'Arial', color: '#9ccc9c'
         }).setOrigin(0.5);
 
@@ -370,7 +371,7 @@ class ColorSelectScene extends BaseballScene {
             select: () => this.start(),
             escape: () => { if (!this._starting) this.scene.start('TitleScene'); }
         });
-        audioSys().speak('Choose your team. Space to change color, enter to start.', true);
+        audioSys().speak('Choose your team. ' + (controls.auto ? 'Colors scan automatically.' : controls.scan + ' to change color.') + ' ' + controls.select + ' to start.', true);
     }
 
     _arrow(x, y, glyph, onClick) {
@@ -624,7 +625,9 @@ class InstructionsScene extends BaseballScene {
         const lines = [
             'BATTING — Pick a Swing: choose Normal, Power, Bunt, or Take Pitch.',
             'Pitch type, location and your swing choice affect contact; no hit is guaranteed.',
-            'Pick a Swing waits. Hold to Charge: release at the cue, or keep holding to take.',
+            window.NarbeShot?.incremental() ? 'Charge, adjust and lock power. Select at the cue to swing.' :
+                bb2TapCharge() ? 'Pick a Swing waits. Tap to charge. Tap again to swing, or wait to take.' :
+                'Pick a Swing waits. Hold to Charge: release at the cue, or keep holding to take.',
             'Pitch highlight: green is favorable, yellow neutral, red difficult.',
             '',
             'FIELDING — Five pitches: Favorable, Neutral, or Risky. Mix your pitches.',
@@ -650,7 +653,7 @@ class InstructionsScene extends BaseballScene {
             escape:   () => this.scene.start('TitleScene')
         });
 
-        audio.speak('How to play. Pick a Swing: select Ready to Swing on the field, or scan to steal a base. Hear the pitch call and watch the pitch freeze. Then choose normal, power, bunt, or take pitch. No holding or timing is needed. For timed batting, choose Hold to Charge in settings. ' +
+        audio.speak('How to play. Pick a Swing: select Ready to Swing on the field, or scan to steal a base. Hear the pitch call and watch the pitch freeze. Then choose normal, power, bunt, or take pitch. No holding or timing is needed. For timed batting, ' + (window.NarbeShot?.incremental() ? 'choose Charge to stop the ball. Adjust power and lock it. Select to swing at the cue. ' : bb2TapCharge() ? 'select once to charge and again to swing. ' : 'choose Hold to Charge in settings. ') +
             'Fielding: choose your pitch, and when you field a ground ball, pick which base to throw to. Try to beat the runner. Throws can result in an out or a safe call. ' +
             'Season: sixteen games, then playoff series, then a best of five championship.', true);
     }

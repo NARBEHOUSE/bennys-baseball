@@ -90,8 +90,9 @@ function bb2ToggleBatting() {
     } catch (_) { /* The selection still works when storage is unavailable. */ }
     return bb2BattingLabel();
 }
+const bb2TapCharge = () => !!window.NarbeSwitchInput?.tapEnabled?.();
 function bb2BattingLabel() {
-    return 'Batting: ' + (bb2BattingMode() === 'pick' ? 'Pick a Swing' : 'Hold to Charge');
+    return 'Batting: ' + (bb2BattingMode() === 'pick' ? 'Pick a Swing' : bb2TapCharge() ? 'Tap to Charge' : 'Hold to Charge');
 }
 // One readable pitch identity is shared by both batting controls. Colors describe
 // hittability, not a guaranteed result or a recommendation for a particular swing.
